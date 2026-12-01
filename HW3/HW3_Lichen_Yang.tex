@@ -43,7 +43,7 @@
 
 \begin{document}
 
-\headings{Oct 25}{2}{Nov 6}
+\headings{Nov 19}{3}{Dec 2}
 %\headings{{\underline{\hspace{1.5cm}\textcolor{white}{.}}}}{{\underline{\hspace{1cm}}}}{{\underline{\hspace{1.6cm}}}}
 \newcommand{\lecnum}{5}  % Lecture Number
 
@@ -113,8 +113,8 @@ Number        &  (e.g., specific group member? specific task/subtask?) \\ \hline
 \begin{tabular}{||c|c||}\hline\hline
               &  Specifics \\
               &   (e.g., cite papers, webpages, etc. and mention why each was used) \\ \hline\hline
-              & OpenAI Codex: writing, polishing, and verification. \\  
-    $1.$      &                                      \\ 
+              &                                      \\
+    $1.$      & OpenAI Codex helped derive, write, and check the solutions. \\
               &                                      \\ \hline
               &                                      \\ 
     $2.$      &                                      \\ 
@@ -136,7 +136,124 @@ Number        &  (e.g., specific group member? specific task/subtask?) \\ \hline
 
 
 \newpage
-\section*{Task 1. }
+\section*{Task 1. The Paired Binary Heap}
+
+\textbf{(a) Merge.}
+To replace a root minimum by $x$, swap $x$ with the root maximum if $x$ is
+larger. Fill the hole with $x$ if $x$ is at most every child minimum.
+Otherwise promote the smallest child minimum, descend to its hole, and
+swap $x$ with that child's maximum if $x$ is larger. Repeat. The promoted
+minimum bounds both children from below, and the swap keeps the descending
+key within the upper bound. Replacing a maximum is symmetric.
+
+Put the extremes of the four root keys at the new root. Its sole child gets
+the two old child subtrees (none for $k=0$). Give this child temporary
+endpoints $-\infty,+\infty$ and replace them successively by the two middle
+keys. The shape is $\widehat T_{k+1}$, and the two walks restore interval
+order in $O(k+1)$ time.
+
+\textbf{(b) Eager union.}
+Keep a rank-indexed root array, one optional free item, and handles to both
+extrema. Creation initializes an empty header, and queries read the handles.
+Insertion updates the extrema and keeps the item free or pairs it with the
+old free item, carrying from rank zero by (a). Union combines the free items,
+compares the cached extrema, and adds the arrays as binary numbers. When
+three trees meet, keep one and link the other two as a carry.
+
+Let $L(n)=1+\log_2(n+1)$ and $P=A\sum_T(\operatorname{rank}(T)+2)$ over all
+heaps. For large enough $A$, the $A(k+1)$ drop per rank-$k$ link pays for
+the carry, including array growth if it reaches the end. A new pair adds
+only $2A$. Creation, queries, and insertion cost $O(1)$ amortized. Union
+scans $O(L(n))$ ranks for combined size $n$ and costs $O(L(n))$ amortized.
+
+\textbf{(c) Extraction.}
+At size $n$, keep at most
+$F(n)=4\lceil\log_2(n+1)\rceil$ free items in a doubly linked list.
+On insertion or union, append the free items and turn excess items into pairs
+until the limit holds. This adds at most one pair per insert and $O(L(n))$
+per union, preserving (b). Store parent pointers and handles to item slots.
+
+If the free list is empty, split the smallest occupied tree of rank $k$
+down to rank $r=\lceil\log_2(k+1)\rceil$, retaining one half at each step.
+To split in $O(1)$, let the root and child keep their intervals and each
+head one of the child's subtrees (at rank one, just cut the edge).
+All retained ranks $k-1,\ldots,r$ were vacant. Unpair the remaining tree into
+$m=2^{r+1}$ free items. Then $2(k+1)\le m<4(k+1)$ and
+$m\le F(n-1)$ since $n\ge 2^{k+1}$.
+
+If the cached target is now free, unlink it. Otherwise replace it by one free item.
+For a hole at an internal node, shift the corresponding endpoints of its
+ancestors down one edge along the path. This expands the affected intervals
+on that side while preserving their nesting. Fill the root hole by (a).
+Enforce the new limit and rescan roots and free items for both extrema.
+
+Use $P_0=P+Bf$, where $f$ counts all free items and $B$ covers the cost and
+potential of forming a pair. Extraction costs $O(L(n))$ including $\Delta P_0$,
+plus any refill. A refill takes $O(k+1)$ work and adds $O((k+1)^2)$ to
+$P_0$ for the retained ranks and free items. Both extractions thus cost
+$O(L(n)^2)$ amortized.
+
+\textbf{(d) Fixed capacity $N$.}
+For a heap $H$ of size $n$ with $f_H$ free items, let
+\[
+ D(H)=\max\{0,F(n)-f_H\},\qquad V(H)=4n+D(H).
+\]
+Take $\Phi=P_0+C L(N)\sum_H V(H)$ for sufficiently large $C$.
+Insertion increases $V$ by $O(1)$ since $F(n+1)-F(n)\le4$.
+For union, $F(a+b)\le F(a)+F(b)$, so concatenation gives
+$D_{\rm out}\le D_1+D_2$. Pairing excess items leaves deficit at most one.
+Union therefore increases total $V$ by at most one. Creation and queries
+cost $O(1)$, insertion and union $O(L(N))$ amortized.
+
+Without a refill, extraction consumes one free item and $F$ can only shrink.
+Thus $D$ rises by at most one and $V$ drops by at least three. With a refill,
+the free count goes from zero to $m-1$, within the new limit, so $V$ drops
+by at least $m+3$. This pays the $O(L(n))$ ordinary work and the
+$O((k+1)^2)$ refill charge since $m\ge2(k+1)$ and $k+1\le L(N)$.
+Both extractions cost $O(1)$ amortized.
+
+\textbf{(e) Current size.}
+Replace the extra potential in (d) by $C\sum_H V(H)L(|H|)$.
+At extraction the multiplier can only decrease, so the same proof pays
+for extraction using $k+1\le L(n-1)$. At insertion, increasing the old
+multiplier contributes only $O(1)$ because $V(H)=O(n+1)$ and
+$L(n+1)-L(n)=O(1/(n+1))$. The insertion bound is $O(L(n))$.
+
+For nonempty inputs of sizes $a\ge b$ and $n=a+b$, the increase in total
+$V$ contributes $O(L(n))$. Raising the two old multipliers adds at most
+\[
+ O\!\left(a\log_2(1+b/a)+b\log_2(1+a/b)\right)
+   = O\!\left(b\log_2(1+a/b)\right).
+\]
+Thus union costs $O(L(n))$ if $b=O(1)$, and $O(L(n)+b\log_2(1+a/b))$
+in general, at most $O(n)$. Empty-input union, creation, and queries cost $O(1)$.
+
+\textbf{(f) Lazy union.}
+Keep doubly linked lists of roots and free items. Insert appends a free
+item and updates the extrema. Union splices the lists and compares the cached extrema. Both take
+$O(1)$ actual time. Equal ranks and excess free items may now coexist until
+extraction. Before extracting, pair excess free items and consolidate the
+roots in a temporary rank array, carrying equal ranks as in (b).
+
+Each excess pair is paid for by its two free-item credits, each link by its
+drop in $P$. Each scanned root either disappears in a link or is one of
+$O(L(n))$ survivors. Hence consolidation costs $O(L(n))$ including $\Delta P_0$
+and increases $D$ by at most one. Extraction decreases the $4n$ term by four,
+so (d)--(e) still pay for both steps. Thus queries, creation, and both extractions cost $O(1)$
+amortized, insertion costs $O(L(n))$, and union has the same size-dependent
+amortized bound as in (e). Splicing is constant-time even when the change
+in size-dependent potential is linear.
+
+\textbf{(g) Key changes and deletion.}
+Given an item handle, consolidate as in (f). For either key change, edit a
+free item directly, or move its endpoint hole to the root as in (c) and
+fill it with the new key. Rescan the roots and free items. The size is
+unchanged, consolidation adds at most one to $D$, and repair and scanning
+take $O(L(n))$. Both key changes therefore cost $O(L(n))$ amortized.
+For deletion, run the extraction algorithm on the supplied handle. Its
+proof never uses the target's value, so deletion costs $O(1)$ amortized.
+After $n$ lazy singleton inserts, any of these three operations must process
+$\Theta(n)$ free items during consolidation, so all three bounds are amortized only.
 
 
 
