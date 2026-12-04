@@ -43,7 +43,7 @@
 
 \begin{document}
 
-\headings{Nov 19}{3}{Dec 2}
+\headings{Dec 3}{4}{Dec 12}
 %\headings{{\underline{\hspace{1.5cm}\textcolor{white}{.}}}}{{\underline{\hspace{1cm}}}}{{\underline{\hspace{1.6cm}}}}
 \newcommand{\lecnum}{5}  % Lecture Number
 
@@ -136,9 +136,181 @@ Number        &  (e.g., specific group member? specific task/subtask?) \\ \hline
 
 
 \newpage
-\section*{Task 1. }
+\section*{Task 1. TSP Fragments}
 
+\textbf{(a) DFS with backtracking.}
+Use one initially clear mark array. For each start $v$, push $v$ onto an empty stack
+and mark it. At a stack of size $k$,
+save a copy and stop this search. Otherwise, try each unmarked neighbor of the top
+in adjacency-list order, marking and pushing it before recursion. Pop and unmark
+every vertex on return, including the root, even on success. Report \textsc{none}
+if the search fails.
 
+The marked vertices are exactly the current simple path. Every simple extension
+starts with one of the neighbors tried, and backtracking restores the prefix for
+the next choice. Thus the search finds a path if and only if one exists.
+
+Across all starts, at most $n^{d-1}$ prefixes of $d$ vertices end at any fixed $u$.
+Each scans at most $\deg(u)$ entries, and every nonroot call is charged to a scanned
+entry. Including setup and output, the time is
+\[
+ O\left(n+m+nk+2m\sum_{d=1}^{k-1}n^{d-1}\right)
+ = O(n+m+nk+mn^{k-2})\quad(k\ge 2).
+\]
+For $k=1$, simply return $(v)$ for each $v$ in $\Theta(n)$ time.
+
+\textbf{(b) Color subsets.}
+Let $D[v,S]$ indicate a colorful path starting at $v$ with color set exactly
+$S\subseteq [k]$. Process subsets in increasing size, setting
+\[
+ D[v,S]=
+ \begin{cases}
+  0 & c(v)\notin S,\\
+  1 & S=\{c(v)\},\\
+  \displaystyle\bigvee_{u\in N(v)}D[u,S\setminus\{c(v)\}] & \text{otherwise}.
+ \end{cases}
+\]
+Store a witnessing neighbor for each true nonsingleton state. From $D[v,[k]]$,
+report \textsc{none} if false, or follow the witnesses, deleting the current
+color at each step, to output the path.
+
+The singleton case is immediate. Removing $v$ from a longer colorful path leaves
+exactly a suffix in the recurrence. Conversely, such a suffix lacks color $c(v)$,
+so prepending $v$ preserves both simplicity and colorfulness. This proves the
+invariant by induction on $|S|$. With bit masks, each subset costs $O(n+m)$,
+and reconstruction costs $O(nk)$ overall, giving $O(2^k(n+m))$ time.
+
+\textbf{(c) Random coloring.}
+For $k=1$ use (a). Otherwise, fix any constant $a>0$. In each of
+$R=\lceil (a+1)(k^k/k!)\ln n\rceil$ independent trials, color every vertex
+independently and uniformly from $[k]$ and run (b). Keep the first path found
+for each start and report \textsc{none} for all remaining starts.
+
+For each feasible start, fix one witness path. Exactly $k!$ of its $k^k$ colorings
+are colorful, so with $p=k!/k^k$ the probability of missing this start is at most
+$(1-p)^R\le e^{-pR}\le n^{-(a+1)}$. A union bound over all starts gives failure
+probability at most $n^{-a}$. Infeasible starts always receive \textsc{none}.
+Since $k!\ge(k/e)^k$, the total time is
+$O(2^k(k^k/k!)(n+m)\log n)=O((2e)^k(n+m)\log n)$.
+
+\newpage
+\section*{Task 2. Optimizing Span and Cache Complexity}
+
+\textbf{(a) Loop parallelism.}
+Replace lines 2, 3, 5, 6 and 10 with \textbf{parallel for}. The first two
+phases assign distinct $H[i,j]$ to distinct $(i,j)$ pairs. In line 10,
+iterations write distinct entries of row $i$ and read only completed rows
+$j+1>i$ of $G$ and the fixed $H$. Each parallel loop joins before proceeding.
+
+Lines 7 and 11 accumulate into a shared cell, so a plain parallel loop would
+race. Line 9 must respect row dependencies, e.g., $G[1,2]$ can use the updated
+$G[3,4]$ when $n\ge 6$.
+
+With binary fork--join, initialization and multiplication have spans
+$O(\log n)$ and $\Theta(n)$, respectively. For fixed $i$, the longest line-11
+loop has $(n-i-2)_+$ iterations, where $x_+=\max(x,0)$. Summing over serial
+rows, including $O(\log n)$ fork overhead per row, gives
+\[
+ W=\Theta(n^3),\qquad S=\Theta(n^2),\qquad W/S=\Theta(n).
+\]
+
+\textbf{(b) Serial cache misses.}
+Assume row-major storage and an ideal cache of $M$ words, $B$ words per block,
+$M\ge B^2$ (tall cache). Write $C=\lfloor M/B\rfloor$. Initialization costs
+$\Theta(1+n^2/B)$. In line 12, $G[j+1,k]$ scans a row and the $H$ index
+increases by one until it stops. Thus the last phase costs $O(n^2+n^3/B)$.
+
+The bottleneck is line 8. For $n^2\ge 2M$, the total is
+\[
+ \Theta\bigl(n^3/B+n^2(n-C)_+\bigr),
+ \qquad\text{in particular }\Theta(n^3)\text{ if } n\ge 2C.
+\]
+For each $i$, reading all of $Q$ costs at least $n^2/B-C$ misses. Each column
+also touches $n$ distinct blocks, at most $C$ already cached. For the upper
+bound, reserve constantly many blocks for the $P$ scan, $H$ and transient
+reads. Keep the current $Q$ block of each of up to $C-O(1)$ rows across
+columns. These rows cost $O(n^2/B)$ per $i$, and all other rows cost
+$O(n((n-C)_++1))$. This upper bound also applies when $n^2<2M$ and
+$n\ge B$. If all matrices fit, the total is $\Theta(1+n^2/B)$. For $n<B$
+without a fit, $n=\Theta(B)$ by tall cache, so the same policy costs $O(n^2)$.
+
+\textbf{(c) Cache- and processor-oblivious algorithm.}
+At the outset allocate $H$ and a contiguous $n^2$-entry scratch array of
+(valid bit, value) pairs. Zero both in parallel. An invalid pair represents
+an empty reduction, so $\oplus$ needs no identity.
+
+Compute $H=PQ$ by recursive block multiplication. For a cube of index ranges
+$(I,J,K)$, halve all three ranges, fork the four output quadrants in parallel,
+and process the two $K$ halves in order within each quadrant. At side one
+perform line 8. This covers each product once without concurrent writes.
+For side $s$, the work and span recurrences are $8W(s/2)+O(1)$ and
+$2S(s/2)+O(1)$, giving $\Theta(s^3)$ and $\Theta(s)$.
+
+\newpage
+\textbf{Computing $G$.}
+Let $U(I,J,K)$ apply line 12 once for each $(i,j,k)\in I\times J\times K$
+with $i<j$ and $j+2\le k$, accumulating into the current $G[i,j]$.
+Call $\mathrm{Solve}([1,n])$. On a singleton, return. Otherwise
+split the interval into consecutive halves $L,R$ and execute in order
+\[
+ \mathrm{Solve}(R),\quad U(L,R,R),\quad U(L,L,R),\quad \mathrm{Solve}(L).
+\]
+On entry, all contributions from $k$ to the right of the interval have already
+been applied to its internal pairs. The right recursion finishes all pairs in
+$R$. The first update then finishes all crossing pairs since $j+1,k\in R$
+for every valid term. The second update reads only finished pairs with second
+index in $R$, establishing the invariant for $L$. These four cases partition
+the valid triples, so induction proves correctness.
+
+\textbf{Parallel updates.}
+For a cube of side $s$, let $r$ be the largest power of two at most
+$\min\{s,\sqrt{n/s}\}$ and set $t=s/r$. Divide each range into $r$ equal
+pieces. Use the first $rs^2\le n^2$ scratch entries as $r$ row-major
+$s\times s$ matrices, one per $K$ piece. Clear their valid bits in parallel
+before each update.
+
+Fork all $r^3$ subcubes in parallel. Each writes its own $t\times t$ tile in
+the corresponding matrix using the block recursion above, skipping invalid
+triples at the leaves and accumulating valid terms with $\oplus$. Reduce the
+$r$ matrices pairwise in place in a balanced tree, scanning independent
+entries in parallel at each round. Ignore empty operands and combine each
+nonempty result with $G[i,j]$ once. Associativity and commutativity permit
+this grouping. The two updates and the recursive calls reuse the same space.
+
+\textbf{Work and span.}
+Each update costs $\Theta(r^3t^3+rs^2)=\Theta(s^3)$ work and
+$O(t+\log^2(2s))$ span including clearing and reduction. There are $n/(2s)$
+updates of each type at scale $s$. Work sums to $\Theta(n^3)$. Since
+$t=O(1+s\sqrt{s/n})$, the span of the $G$ phase is at most
+\[
+ O\left(\sum_{s=1,2,4,\ldots,n/2}\frac ns
+ \left(1+s\sqrt{s/n}+\log^2(2s)\right)\right)=O(n).
+\]
+Indeed, $\sum_s\sqrt{s/n}=O(1)$ and $\sum_{h\ge0}(h+1)^2/2^h=O(1)$.
+Including $H$, total span is $\Theta(n)$.
+
+\textbf{Serial cache misses.}
+In depth-first order a side-$u$ block recursion touches $O(u+u^2/B)$ blocks.
+For each $j$, the clamped $H$ columns lie in the union of $K$ and the interval
+$2j-I+1$, each of length $u$. Thus a cube fits at $u=\Theta(\sqrt M)$.
+For larger $u$, there are $O((u/\sqrt M)^3)$ fitting subcubes, each costing
+$O(M/B)$ misses. This gives $O(u+u^2/B+u^3/(B\sqrt M))$ per call,
+including multiplication. Summing over $r^3$ tiles and the
+contiguous reduction scans gives $O(s^3/(B\sqrt M)+rs^2/B+r^2s)$ per update.
+
+For analysis only, stop counting recursively when a solve interval has length
+$x\le cM/n$ for small constant $c$. Its $G,H$ regions and reused scratch
+prefix occupy $O(x+x n/B)$ blocks, which fit for $n\ge B$. These disjoint
+intervals cost $O(n+n^2/B)$ in total. Above this cutoff, $s>cM/(2n)$.
+Using $r^2\le n/s$, the remaining cost over dyadic scales is
+\[
+ O\left(\sum_s\left(\frac{ns^2}{B\sqrt M}+
+ \frac{n\sqrt{ns}}{B}+\frac{n^2}{s}\right)\right)
+ =O\left(\frac{n^3}{B\sqrt M}+\frac{n^2}{B}+\frac{n^3}{M}\right).
+\]
+By tall cache, including initialization, the total is
+$O(1+n^2/B+n^3/(B\sqrt M))$. For $n<B$, either everything fits or
+$n=\Theta(B)$ and a constant number of recursive levels suffices to fit.
 
 \end{document}
 
