@@ -237,82 +237,124 @@ $n\ge B$. If all matrices fit, the total is $\Theta(1+n^2/B)$. For $n<B$
 without a fit, $n=\Theta(B)$ by tall cache, so the same policy costs $O(n^2)$.
 
 \textbf{(c)}
-At the outset allocate $H$ and a contiguous $n^2$-entry scratch array of
-(valid bit, value) pairs. Zero both in parallel. An invalid pair represents
-an empty reduction, so $\oplus$ needs no identity.
+Let $N=[1:n]$. For $i<j$ and $j+2\le k$, write the contribution in Figure~1 as
+\[
+ F(i,j,k)=f(i,j,k)G[j+1,k]+g(i,j,k)H[j+1,\min\{k,2j-i+1\}].
+\]
+The algorithm first computes $H=PQ$, then updates $G$ in place. Both phases
+use \textsc{Cube} to accumulate over three equal-length index ranges. Only
+the second phase needs partial results for different $k$-ranges.
 
-Compute $H=PQ$ by recursive block multiplication. For a cube of index ranges
-$(I,J,K)$, halve all three ranges, fork the four output quadrants in parallel,
-and process the two $K$ halves in order within each quadrant. At side one
-perform line 8. This covers each product once without concurrent writes.
-For side $s$, the work and span recurrences are $8W(s/2)+O(1)$ and
-$2S(s/2)+O(1)$, giving $\Theta(s^3)$ and $\Theta(s)$.
+Each scratch entry is a (valid bit, value) pair. Its all-zero state denotes
+$\bot$, an empty result. Extend $\oplus$ by $x\oplus\bot=\bot\oplus x=x$,
+so no identity is required of the original operator. A nonempty result stores
+its value with the valid bit set, even when the value is zero.
+
+Lines 14--15 define views by index arithmetic, with no copying or allocation.
+For $t=s/r$, part $I_a$ starts at $\min I+(a-1)t$ and has length $t$,
+and similarly for $J_b,K_\ell$. The scratch entry $A_\ell[i,j]$ is
+$A[1+(\ell-1)s^2+(i-\min I)s+j-\min J]$. Each \textbf{parallel for} joins
+before the next statement. Serial execution scans each matrix in row-major
+order during initialization and reduction.
 
 \newpage
-\textbf{Computing $G$.}
-Let $U(I,J,K)$ apply line 12 once for each $(i,j,k)\in I\times J\times K$
-with $i<j$ and $j+2\le k$, accumulating into the current $G[i,j]$.
-Call $\mathrm{Solve}([1,n])$. On a singleton, return. Otherwise
-split the interval into consecutive halves $L,R$ and execute in order
-\[
- \mathrm{Solve}(R),\quad U(L,R,R),\quad U(L,L,R),\quad \mathrm{Solve}(L).
-\]
-On entry, all contributions from $k$ to the right of the interval have already
-been applied to its internal pairs. The right recursion finishes all pairs in
-$R$. The first update then finishes all crossing pairs since $j+1,k\in R$
-for every valid term. The second update reads only finished pairs with second
-index in $R$, establishing the invariant for $L$. These four cases partition
-the valid triples, so induction proves correctness.
+\begin{center}
+\fbox{\begin{tabular}{@{}r@{\quad}l@{}}
+\multicolumn{2}{@{}l}{\textsc{DP-Parallel}$(G[1:n,1:n],\,P[1:n,1:n],\,Q[1:n,1:n],\,n)$}\\[4pt]
+1. & \textbf{allocate} $H[1:n,1:n]$ and $A[1:n^2]$\\
+2. & \textbf{parallel for} $(i,j)\in N\times N$ \textbf{do}\\
+3. & \quad $H[i,j]\gets 0$, \quad $A[(i-1)n+j]\gets(0,0)$\\
+4. & \textsc{Cube}$(H,N,N,N)$\\
+5. & \textsc{Solve}$(N)$\\
+6. & \textbf{free} $H,A$\\[7pt]
+\multicolumn{2}{@{}l}{\textsc{Solve}$(X)$}\\[4pt]
+7. & \textbf{if} $|X|=1$ \textbf{then return}\\
+8. & $(L,R)\gets$ left and right halves of $X$\\
+9. & \textsc{Solve}$(R)$\\
+10. & \textsc{Update}$(L,R,R)$\\
+11. & \textsc{Update}$(L,L,R)$\\
+12. & \textsc{Solve}$(L)$\\[7pt]
+\multicolumn{2}{@{}l}{\textsc{Update}$(I,J,K)$}\\[4pt]
+13. & $s\gets |I|$, \quad $r\gets$ largest power of two $\le\min\{s,\sqrt{n/s}\}$\\
+14. & Split $I,J,K$ into $r$ consecutive equal parts each, indexed $1,\ldots,r$\\
+15. & View $A[1:rs^2]$ as $r$ consecutive $s\times s$ matrices $A_1,\ldots,A_r$\\
+16. & \textbf{parallel for} $p\gets 1$ \textbf{to} $rs^2$ \textbf{do} $A[p]\gets(0,0)$\\
+17. & \textbf{parallel for} $(a,b,\ell)\in[1:r]^3$ \textbf{do}\\
+18. & \quad \textsc{Cube}$(A_\ell,I_a,J_b,K_\ell)$\\
+19. & \textbf{for} $h\gets r/2,r/4,\ldots,1$ \textbf{do} \quad (skip if $r=1$)\\
+20. & \quad \textbf{parallel for} $(\ell,i,j)\in[1:h]\times I\times J$ \textbf{do}\\
+21. & \qquad $A_\ell[i,j]\gets A_\ell[i,j]\oplus A_{\ell+h}[i,j]$\\
+22. & \textbf{parallel for} $(i,j)\in I\times J$ \textbf{do}\\
+23. & \quad \textbf{if} $A_1[i,j]\ne\bot$ \textbf{then} $G[i,j]\gets G[i,j]\oplus A_1[i,j]$\\[7pt]
+\multicolumn{2}{@{}l}{\textsc{Cube}$(D,I,J,K)$}\\[4pt]
+24. & \textbf{if} $|I|=1$ \textbf{then}\\
+25. & \quad Let $i,j,k$ be the sole elements of $I,J,K$, respectively\\
+26. & \quad \textbf{if} $D$ is $H$ \textbf{then} $H[i,j]\gets H[i,j]+P[i,k]\times Q[k,j]$\\
+27. & \quad \textbf{else if} $i<j$ and $j+2\le k$ \textbf{then} $D[i,j]\gets D[i,j]\oplus F(i,j,k)$\\
+28. & \quad \textbf{return}\\
+29. & Halve $I,J,K$ into $(I_1,I_2),(J_1,J_2),(K_1,K_2)$\\
+30. & \textbf{parallel for} $(a,b)\in\{1,2\}^2$ \textbf{do}\\
+31. & \quad \textsc{Cube}$(D,I_a,J_b,K_1)$\\
+32. & \quad \textsc{Cube}$(D,I_a,J_b,K_2)$
+\end{tabular}}
+\end{center}
 
-\textbf{Parallel updates.}
-For a cube of side $s$, let $r$ be the largest power of two at most
-$\min\{s,\sqrt{n/s}\}$ and set $t=s/r$. Divide each range into $r$ equal
-pieces. Use the first $rs^2\le n^2$ scratch entries as $r$ row-major
-$s\times s$ matrices, one per $K$ piece. Clear their valid bits in parallel
-before each update.
+\newpage
+\textbf{Correctness.}
+\textsc{Cube} partitions the triples exactly once. Its four parallel branches
+write disjoint quadrants, and each quadrant processes its two $K$ halves
+serially. Thus line 4 computes $H=PQ$. In line 18, distinct tasks write
+disjoint tiles or different matrices. Lines 19--23 combine all valid terms
+with the current $G[i,j]$ exactly once by associativity and commutativity.
 
-Fork all $r^3$ subcubes in parallel. Each writes its own $t\times t$ tile in
-the corresponding matrix using the block recursion above, skipping invalid
-triples at the leaves and accumulating valid terms with $\oplus$. Reduce the
-$r$ matrices pairwise in place in a balanced tree, scanning independent
-entries in parallel at each round. Ignore empty operands and combine each
-nonempty result with $G[i,j]$ once. Associativity and commutativity permit
-this grouping. The two updates and the recursive calls reuse the same space.
+On entry to \textsc{Solve}$(X)$, all valid terms with $i,j\in X$ and
+$k>\max X$ have already been applied. This holds initially and passes
+directly to $R$. Line 9 finishes pairs inside $R$. Line 10 finishes crossing
+pairs since every valid source $G[j+1,k]$ then lies inside $R$. Line 11
+reads only finished pairs with second index in $R$, establishing the
+invariant for $L$. These four cases partition all valid triples inside $X$,
+and a singleton has none. Induction proves correctness.
 
 \textbf{Work and span.}
-Each update costs $\Theta(r^3t^3+rs^2)=\Theta(s^3)$ work and
-$O(t+\log^2(2s))$ span including clearing and reduction. There are $n/(2s)$
-updates of each type at scale $s$. Work sums to $\Theta(n^3)$. Since
-$t=O(1+s\sqrt{s/n})$, the span of the $G$ phase is at most
+For side $u$, \textsc{Cube} has $W(u)=8W(u/2)+O(1)$ and
+$S(u)=2S(u/2)+O(1)$, giving $\Theta(u^3)$ work and $\Theta(u)$ span.
+In \textsc{Update}, $rs^2\le n^2$, so all calls reuse the original scratch
+array. The $r^3$ parallel cubes each have side $t=s/r$. Clearing and merging
+cost $O(rs^2)$ work by geometric summation and $O(\log^2(2s))$ span over
+$O(\log(2s))$ rounds. Each update thus takes $\Theta(s^3)$ work and
+$O(t+\log^2(2s))$ span.
+
+There are $n/s$ updates of side $s$ over both calls in lines 10--11.
+Since $t=O(1+s\sqrt{s/n})$, summing over dyadic $s=1,2,4,\ldots,n/2$ gives
 \[
- O\left(\sum_{s=1,2,4,\ldots,n/2}\frac ns
- \left(1+s\sqrt{s/n}+\log^2(2s)\right)\right)=O(n).
+ W_G=\Theta\left(\sum_s ns^2\right)=\Theta(n^3),\qquad
+ S_G=O\left(\sum_s\frac ns\left(1+s\sqrt{s/n}+\log^2(2s)\right)\right)=O(n).
 \]
 Indeed, $\sum_s\sqrt{s/n}=O(1)$ and $\sum_{h\ge0}(h+1)^2/2^h=O(1)$.
-Including $H$, total span is $\Theta(n)$.
+Including initialization and line 4, total work is $\Theta(n^3)$ and span is $\Theta(n)$.
 
 \textbf{Serial cache misses.}
-In depth-first order a side-$u$ block recursion touches $O(u+u^2/B)$ blocks.
-For each $j$, the clamped $H$ columns lie in the union of $K$ and the interval
-$2j-I+1$, each of length $u$. Thus a cube fits at $u=\Theta(\sqrt M)$.
-For larger $u$, there are $O((u/\sqrt M)^3)$ fitting subcubes, each costing
-$O(M/B)$ misses. This gives $O(u+u^2/B+u^3/(B\sqrt M))$ per call,
-including multiplication. Summing over $r^3$ tiles and the
-contiguous reduction scans gives $O(s^3/(B\sqrt M)+rs^2/B+r^2s)$ per update.
+If all arrays fit, the cost is $O(1+n^2/B)$. Otherwise $n=\Omega(B)$ by tall cache.
+In depth-first order a side-$u$ cube touches $O(u+u^2/B)$ blocks.
+For each $j$, the accessed $H$ columns lie in $K\cup\{2j-i+1:i\in I\}$,
+two intervals of length $u$. Thus cubes fit at side $\Theta(\sqrt M)$.
+Larger cubes contain $O((u/\sqrt M)^3)$ such subcubes, each costing
+$O(M/B)$ misses. The bound per cube is $O(u+u^2/B+u^3/(B\sqrt M))$.
+Summing over $r^3$ cubes of side $t$ and the row-major scans gives
+$O(s^3/(B\sqrt M)+rs^2/B+r^2s)$ per update.
 
-For analysis only, stop counting recursively when a solve interval has length
-$x\le cM/n$ for small constant $c$. Its $G,H$ regions and reused scratch
-prefix occupy $O(x+x n/B)$ blocks, which fit for $n\ge B$. These disjoint
-intervals cost $O(n+n^2/B)$ in total. Above this cutoff, $s>cM/(2n)$.
-Using $r^2\le n/s$, the remaining cost over dyadic scales is
+For analysis only, stop at solve intervals of
+length $x\le cM/n$ for small constant $c$. All $G,H$ accesses lie inside
+the interval's square, and the scratch prefix uses $O(nx)$ words. Their
+$O(x+nx/B)$ blocks fit, costing $O(n+n^2/B)$ in total for disjoint intervals.
+Above the cutoff $s>cM/(2n)$. Using $r^2\le n/s$, the remaining cost is
 \[
  O\left(\sum_s\left(\frac{ns^2}{B\sqrt M}+
  \frac{n\sqrt{ns}}{B}+\frac{n^2}{s}\right)\right)
  =O\left(\frac{n^3}{B\sqrt M}+\frac{n^2}{B}+\frac{n^3}{M}\right).
 \]
-By tall cache, including initialization, the total is
-$O(1+n^2/B+n^3/(B\sqrt M))$. For $n<B$, either everything fits or
-$n=\Theta(B)$ and a constant number of recursive levels suffices to fit.
+Since $M\ge B^2$, including initialization and multiplication, the total is
+$O(1+n^2/B+n^3/(B\sqrt M))$.
 
 \end{document}
 
