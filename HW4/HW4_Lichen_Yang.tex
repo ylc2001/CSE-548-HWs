@@ -138,56 +138,58 @@ Number        &  (e.g., specific group member? specific task/subtask?) \\ \hline
 \newpage
 \section*{Task 1. TSP Fragments}
 
-\textbf{(a) DFS with backtracking.}
-Use one initially clear mark array. For each start $v$, push $v$ onto an empty stack
-and mark it. At a stack of size $k$,
-save a copy and stop this search. Otherwise, try each unmarked neighbor of the top
-in adjacency-list order, marking and pushing it before recursion. Pop and unmark
-every vertex on return, including the root, even on success. Report \textsc{none}
-if the search fails.
+\textbf{(a)}
 
-The marked vertices are exactly the current simple path. Every simple extension
-starts with one of the neighbors tried, and backtracking restores the prefix for
-the next choice. Thus the search finds a path if and only if one exists.
+\noindent\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\textsc{Fragments}$(G,k)$:\\
+\hspace*{1em}$P\gets$ empty stack, \quad $\mathrm{marked}[1..n]\gets\mathrm{false}$\\
+\hspace*{1em}\textbf{for each} $v\in V$ \textbf{do} output $(v,\textsc{DFS}(v))$\\[3pt]
+\textsc{DFS}$(u)$:\\
+\hspace*{1em}$P.\mathrm{push}(u)$, \quad $\mathrm{marked}[u]\gets\mathrm{true}$, \quad $R\gets\textsc{none}$\\
+\hspace*{1em}\textbf{if} $|P|=k$ \textbf{then} $R\gets\mathrm{copy}(P)$\\
+\hspace*{1em}\textbf{else for each} unmarked $w\in N(u)$ in adjacency-list order \textbf{do}\\
+\hspace*{2em}$R\gets\textsc{DFS}(w)$\\
+\hspace*{2em}\textbf{if} $R\ne\textsc{none}$ \textbf{then break}\\
+\hspace*{1em}$P.\mathrm{pop}()$, \quad $\mathrm{marked}[u]\gets\mathrm{false}$, \quad \textbf{return} $R$
+\end{minipage}}
 
-Across all starts, at most $n^{d-1}$ prefixes of $d$ vertices end at any fixed $u$.
-Each scans at most $\deg(u)$ entries, and every nonroot call is charged to a scanned
-entry. Including setup and output, the time is
+The marks track exactly the simple path $P$. Backtracking restores $P$ after
+each call, so DFS tries every legal extension until it finds a size-$k$ path or
+exhausts all possibilities.
+
+Across all starts, at most $n^{d-1}$ prefixes of size $d$ end at $u$. Each scans
+at most $\deg(u)$ entries, so depth $d<k$ costs at most $2mn^{d-1}$ scans.
+Each nonroot call follows a scan. With setup and one copy per successful start,
 \[
- O\left(n+m+nk+2m\sum_{d=1}^{k-1}n^{d-1}\right)
+ T=O\bigl(n+m+nk+2m\textstyle\sum_{d=1}^{k-1}n^{d-1}\bigr)
  = O(n+m+nk+mn^{k-2})\quad(k\ge 2).
 \]
 For $k=1$, simply return $(v)$ for each $v$ in $\Theta(n)$ time.
 
-\textbf{(b) Color subsets.}
-Let $D[v,S]$ indicate a colorful path starting at $v$ with color set exactly
-$S\subseteq [k]$. Process subsets in increasing size, setting
-\[
- D[v,S]=
- \begin{cases}
-  0 & c(v)\notin S,\\
-  1 & S=\{c(v)\},\\
-  \displaystyle\bigvee_{u\in N(v)}D[u,S\setminus\{c(v)\}] & \text{otherwise}.
- \end{cases}
-\]
-Store a witnessing neighbor for each true nonsingleton state. From $D[v,[k]]$,
-report \textsc{none} if false, or follow the witnesses, deleting the current
-color at each step, to output the path.
+\textbf{(b)} $D[v,S]$ stores a colorful path from $v$ using exactly $S$ iff one exists.
 
-The singleton case is immediate. Removing $v$ from a longer colorful path leaves
-exactly a suffix in the recurrence. Conversely, such a suffix lacks color $c(v)$,
-so prepending $v$ preserves both simplicity and colorfulness. This proves the
-invariant by induction on $|S|$. With bit masks, each subset costs $O(n+m)$,
-and reconstruction costs $O(nk)$ overall, giving $O(2^k(n+m))$ time.
+\noindent\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\textsc{Colorful-Fragments}$(G,c,k)$:\\
+\hspace*{1em}Initialize $D$ to \textsc{none}, then set $D[v,\{c(v)\}]\gets(v)$ for all $v\in V$\\
+\hspace*{1em}\textbf{for each} $S\subseteq[k]$ with $|S|\ge 2$ in increasing bit-mask order \textbf{do}\\
+\hspace*{2em}\textbf{for each} $v\in V$ with $c(v)\in S$ \textbf{do}\\
+\hspace*{3em}Set $T\gets S\setminus\{c(v)\}$ and find the first $u\in N(v)$ with $D[u,T]\ne\textsc{none}$\\
+\hspace*{3em}\textbf{if} found \textbf{then} $D[v,S]\gets\textsc{Prepend}(v,D[u,T])$\\
+\hspace*{1em}\textbf{for each} $v\in V$ \textbf{do} output $(v,D[v,[k]])$
+\end{minipage}}
 
-\textbf{(c) Random coloring.}
+Singletons are immediate. A longer path exists iff a neighbor has a path with
+smaller mask $T$, since $T$ excludes $c(v)$. Sharing linked suffixes makes prepending
+$O(1)$. Each word-sized mask costs $O(n+m)$, so time with output is $O(2^k(n+m)+nk)=O(2^k(n+m))$.
+
+\textbf{(c)}
 For $k=1$ use (a). Otherwise, fix any constant $a>0$. In each of
 $R=\lceil (a+1)(k^k/k!)\ln n\rceil$ independent trials, color every vertex
 independently and uniformly from $[k]$ and run (b). Keep the first path found
 for each start and report \textsc{none} for all remaining starts.
 
 For each feasible start, fix one witness path. Exactly $k!$ of its $k^k$ colorings
-are colorful, so with $p=k!/k^k$ the probability of missing this start is at most
+are colorful. If we let $p=k!/k^k$, then the probability of missing this start is at most
 $(1-p)^R\le e^{-pR}\le n^{-(a+1)}$. A union bound over all starts gives failure
 probability at most $n^{-a}$. Infeasible starts always receive \textsc{none}.
 Since $k!\ge(k/e)^k$, the total time is
@@ -196,7 +198,7 @@ $O(2^k(k^k/k!)(n+m)\log n)=O((2e)^k(n+m)\log n)$.
 \newpage
 \section*{Task 2. Optimizing Span and Cache Complexity}
 
-\textbf{(a) Loop parallelism.}
+\textbf{(a)}
 Replace lines 2, 3, 5, 6 and 10 with \textbf{parallel for}. The first two
 phases assign distinct $H[i,j]$ to distinct $(i,j)$ pairs. In line 10,
 iterations write distinct entries of row $i$ and read only completed rows
@@ -214,7 +216,7 @@ rows, including $O(\log n)$ fork overhead per row, gives
  W=\Theta(n^3),\qquad S=\Theta(n^2),\qquad W/S=\Theta(n).
 \]
 
-\textbf{(b) Serial cache misses.}
+\textbf{(b)}
 Assume row-major storage and an ideal cache of $M$ words, $B$ words per block,
 $M\ge B^2$ (tall cache). Write $C=\lfloor M/B\rfloor$. Initialization costs
 $\Theta(1+n^2/B)$. In line 12, $G[j+1,k]$ scans a row and the $H$ index
@@ -234,7 +236,7 @@ $O(n((n-C)_++1))$. This upper bound also applies when $n^2<2M$ and
 $n\ge B$. If all matrices fit, the total is $\Theta(1+n^2/B)$. For $n<B$
 without a fit, $n=\Theta(B)$ by tall cache, so the same policy costs $O(n^2)$.
 
-\textbf{(c) Cache- and processor-oblivious algorithm.}
+\textbf{(c)}
 At the outset allocate $H$ and a contiguous $n^2$-entry scratch array of
 (valid bit, value) pairs. Zero both in parallel. An invalid pair represents
 an empty reduction, so $\oplus$ needs no identity.
